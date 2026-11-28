@@ -1,12 +1,21 @@
 local mod = get_mod("penances_improved")
 
 local _get_keybind_list = function()
+	local aliases = mod._available_aliases or {}
 	local list = {
 		{ text = "off", value = "off" },
 	}
-	for _, action in ipairs(mod._available_aliases) do
-		list[#list + 1] = { text = action, value = action }
+	local count = 1
+
+	for i = 1, #aliases do
+		local action = aliases[i]
+
+		if action then
+			count = count + 1
+			list[count] = { text = action, value = action }
+		end
 	end
+
 	return list
 end
 

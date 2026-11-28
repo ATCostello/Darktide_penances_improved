@@ -199,17 +199,25 @@ local claim_overlay = {
 		end
 	end,
 	update = function(parent, widget, input_service, dt, t, ui_renderer)
+		local content = widget and widget.content
+
+		if not content then
+			return
+		end
+
 		if parent._using_cursor_navigation then
-			widget.content.description = Localize("loc_penance_menu_claim_button")
-		elseif widget.content.hovered or widget.content.hovered then
+			content.description = Localize("loc_penance_menu_claim_button")
+		elseif content.hovered then
+			local ui_manager = Managers.ui
 			local action = "confirm_pressed"
 			local service_type = "View"
-			local alias_key = Managers.ui:get_input_alias_key(action, service_type)
-			local input_text = InputUtilities.input_text_for_current_input_device(service_type, alias_key)
+			local alias_key = ui_manager and ui_manager:get_input_alias_key(action, service_type)
+			local input_text = alias_key and InputUtilities.input_text_for_current_input_device(service_type, alias_key)
+				or ""
 
-			widget.content.description = string.format("%s %s", input_text, Localize("loc_penance_menu_claim_button"))
+			content.description = string.format("%s %s", input_text, Localize("loc_penance_menu_claim_button"))
 		else
-			widget.content.description = ""
+			content.description = ""
 		end
 	end,
 }

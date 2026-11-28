@@ -16,7 +16,7 @@ local ViewElementGrid = require("scripts/ui/view_elements/view_element_grid/view
 local ViewElementInputLegend = require("scripts/ui/view_elements/view_element_input_legend/view_element_input_legend")
 local ViewElementMenuPanel = require("scripts/ui/view_elements/view_element_menu_panel/view_element_menu_panel")
 local TextUtilities = require("scripts/utilities/ui/text")
-local Text = require("scripts/utilities/ui/text")
+local Text = TextUtilities
 local UIFonts = require("scripts/managers/ui/ui_fonts")
 local UIRenderer = require("scripts/managers/ui/ui_renderer")
 local Breeds = require("scripts/settings/breed/breeds")
@@ -44,11 +44,15 @@ local ANIMATION_SLOTS_MAP = {
 }
 
 mod:hook_safe(CLASS.PenanceOverviewView, "init", function(self, settings, context)
-	self._parent = context.parent
+	if context and self then
+		self._parent = context.parent
+	end
 end)
 
 mod:hook_safe(CLASS.CosmeticsInspectView, "init", function(self, settings, context)
-	self._parent = context.parent
+	if context and self then
+		self._parent = context.parent
+	end
 end)
 
 local InventoryWeaponCosmeticsView =
@@ -57,23 +61,33 @@ local Definitions =
 	require("scripts/ui/views/inventory_weapon_cosmetics_view/inventory_weapon_cosmetics_view_definitions")
 
 CosmeticsInspectView._handle_back_pressed = function(self)
+	local ui_manager = Managers.ui
+
+	if not ui_manager then
+		return
+	end
+
 	local penance_view_opened = false
 
-	for _, view_name in pairs(Managers.ui:active_views()) do
+	for _, view_name in pairs(ui_manager:active_views()) do
 		if view_name == "penance_overview_view" then
 			penance_view_opened = true
 		end
 	end
 
-	if Managers.ui:view_active("inventory_weapon_cosmetics_view") and penance_view_opened then
-		Managers.ui:close_view("inventory_weapon_cosmetics_view")
+	if ui_manager:view_active("inventory_weapon_cosmetics_view") and penance_view_opened then
+		ui_manager:close_view("inventory_weapon_cosmetics_view")
 	end
 
 	local view_name = "cosmetics_inspect_view"
-	Managers.ui:close_view(view_name)
+	ui_manager:close_view(view_name)
 end
 
 mod:hook_require("scripts/ui/views/cosmetics_inspect_view/cosmetics_inspect_view_definitions", function(instance)
+	if not instance or not instance.scenegraph_definition or not instance.widget_definitions then
+		return
+	end
+
 	local portrait_preview_panel_size = {
 		400,
 		400,
@@ -190,7 +204,12 @@ mod:hook_require("scripts/ui/views/cosmetics_inspect_view/cosmetics_inspect_view
 end)
 
 CosmeticsInspectView._cb_set_player_insignia = function(self, widget, item)
-	local icon_style = widget.style.character_insignia
+	local icon_style = widget and widget.style and widget.style.character_insignia
+
+	if not icon_style or not item then
+		return
+	end
+
 	local material_values = icon_style.material_values
 
 	if item.icon_material and item.icon_material ~= "" then
@@ -216,10 +235,14 @@ CosmeticsInspectView._setup_background_world = function(self)
 	local archetype = profile and profile.archetype
 	local breed_name = archetype and archetype.breed or "human"
 	local breed = Breeds[breed_name]
-	local body_size = breed.body_size
+	local body_size = breed and breed.body_size or "human_sized"
 	local default_camera_event_id = string.format("event_register_%s_cosmetics_preview_default_camera", body_size)
 
 	self[default_camera_event_id] = function(instance, camera_unit)
+		if not instance then
+			return
+		end
+
 		if instance._context then
 			instance._context.camera_unit = camera_unit
 		end
@@ -231,13 +254,16 @@ CosmeticsInspectView._setup_background_world = function(self)
 		local viewport_layer = CosmeticsInspectViewSettings.viewport_layer
 		local shading_environment = CosmeticsInspectViewSettings.shading_environment
 
-		instance._world_spawner:create_viewport(
-			camera_unit,
-			viewport_name,
-			viewport_type,
-			viewport_layer,
-			shading_environment
-		)
+		if instance._world_spawner then
+			instance._world_spawner:create_viewport(
+				camera_unit,
+				viewport_name,
+				viewport_type,
+				viewport_layer,
+				shading_environment
+			)
+		end
+
 		instance:_unregister_event(default_camera_event_id)
 	end
 
@@ -258,9 +284,13 @@ CosmeticsInspectView._setup_background_world = function(self)
 				string.format("event_register_%s_%s_cosmetics_preview_item_camera", body_size, slot_name)
 
 			self[item_camera_event_id] = function(instance, camera_unit)
-				instance._item_camera_by_slot_id[slot_name] = camera_unit
+				if instance and instance._item_camera_by_slot_id then
+					instance._item_camera_by_slot_id[slot_name] = camera_unit
+				end
 
-				instance:_unregister_event(item_camera_event_id)
+				if instance then
+					instance:_unregister_event(item_camera_event_id)
+				end
 			end
 
 			self:_register_event(item_camera_event_id)
@@ -269,9 +299,13 @@ CosmeticsInspectView._setup_background_world = function(self)
 				string.format("event_register_%s_%s_cosmetics_preview_item_camera", archetype.name, slot_name)
 
 			self[item_camera_event_id] = function(instance, camera_unit)
-				instance._item_camera_by_slot_id[slot_name] = camera_unit
+				if instance and instance._item_camera_by_slot_id then
+					instance._item_camera_by_slot_id[slot_name] = camera_unit
+				end
 
-				instance:_unregister_event(item_camera_event_id)
+				if instance then
+					instance:_unregister_event(item_camera_event_id)
+				end
 			end
 
 			self:_register_event(item_camera_event_id)
@@ -342,11 +376,6 @@ end
 
 CosmeticsInspectView._preview_item_func = function(self, item)
 	if item then
-		local item_display_name = item.display_name
-		local slots = item.slots or {}
-		local item_name = item.name
-		local gear_id = item.gear_id or item_name
-
 		if self._weapon_preview then
 			local disable_auto_spin = false
 
@@ -367,27 +396,28 @@ CosmeticsInspectView._start_preview_item = function(self)
 	self._spawn_player = true
 	self:_stop_previewing()
 
-	if self._widgets_by_name.portrait_preview_panel then
-		self._widgets_by_name.portrait_preview_panel.visible = false
+	local widgets = self._widgets_by_name
+
+	if widgets and widgets.portrait_preview_panel then
+		widgets.portrait_preview_panel.visible = false
 	end
-	if self._widgets_by_name.character_insignia then
-		self._widgets_by_name.character_insignia.visible = false
+	if widgets and widgets.character_insignia then
+		widgets.character_insignia.visible = false
 	end
 
 	if item then
 		local item_display_name = item.display_name
 
-		if string.match(item_display_name, "unarmed") then
+		if type(item_display_name) == "string" and string.match(item_display_name, "unarmed") then
 			return
 		end
 
-		local item_name = item.name
 		local selected_slot = self._selected_slot
 		local selected_slot_name = selected_slot and selected_slot.name
 		local presentation_profile = self._presentation_profile
-		local presentation_loadout = presentation_profile.loadout
+		local presentation_loadout = presentation_profile and presentation_profile.loadout
 
-		if selected_slot_name then
+		if selected_slot_name and presentation_loadout then
 			presentation_loadout[selected_slot_name] = item
 		end
 
@@ -395,7 +425,12 @@ CosmeticsInspectView._start_preview_item = function(self)
 
 		if animation_slot then
 			local context = self._context
-			local state_machine = item.state_machine
+
+			if not context then
+				context = {}
+				self._context = context
+			end
+
 			local item_animation_event = item.animation_event
 			local item_face_animation_event = item.face_animation_event
 			local animation_event_name_suffix = self._animation_event_name_suffix
@@ -438,12 +473,17 @@ CosmeticsInspectView._start_preview_item = function(self)
 			context.prop_item = context.prop_item or prop_item
 
 			if context.prop_item then
-				local prop_item_slot = context.prop_item.slots[1]
+				local prop_item_slots = context.prop_item.slots
+				local prop_item_slot = prop_item_slots and prop_item_slots[1]
 
-				presentation_loadout[prop_item_slot] = context.prop_item
+				if prop_item_slot then
+					if presentation_loadout then
+						presentation_loadout[prop_item_slot] = context.prop_item
+					end
 
-				if self._profile_spawner then
-					self._profile_spawner:wield_slot(prop_item_slot)
+					if self._profile_spawner then
+						self._profile_spawner:wield_slot(prop_item_slot)
+					end
 				end
 			end
 		end
@@ -463,7 +503,7 @@ CosmeticsInspectView._start_preview_item = function(self)
 			or Managers.ui:view_active("inventory_weapon_cosmetics_view")
 		then
 			if item.item_type == "PORTRAIT_FRAME" then
-				if self._widgets_by_name.portrait_preview_panel then
+				if widgets and widgets.portrait_preview_panel then
 					self._preview_player = false
 					self._spawn_player = false
 					self._can_preview_with_gear = false
@@ -473,7 +513,7 @@ CosmeticsInspectView._start_preview_item = function(self)
 
 					self:_setup_weapon_preview()
 
-					self._widgets_by_name.portrait_preview_panel.visible = true
+					widgets.portrait_preview_panel.visible = true
 					local icon
 					if item.texture_resource then
 						icon = item.texture_resource
@@ -481,13 +521,16 @@ CosmeticsInspectView._start_preview_item = function(self)
 						icon = "content/ui/textures/nameplates/portrait_frames/default"
 					end
 
-					local widget = self._widgets_by_name.portrait_preview_panel
-					local material_values = widget.style.portrait_frame.material_values
+					local widget = widgets.portrait_preview_panel
+					local portrait_frame_style = widget.style and widget.style.portrait_frame
+					local material_values = portrait_frame_style and portrait_frame_style.material_values
 
-					material_values.portrait_frame_texture = icon
+					if material_values then
+						material_values.portrait_frame_texture = icon
+					end
 				end
 			elseif item.item_type == "CHARACTER_INSIGNIA" then
-				if self._widgets_by_name.character_insignia then
+				if widgets and widgets.character_insignia then
 					self._preview_player = false
 					self._spawn_player = false
 					self._can_preview_with_gear = false
@@ -497,7 +540,7 @@ CosmeticsInspectView._start_preview_item = function(self)
 
 					self:_setup_weapon_preview()
 
-					local widget = self._widgets_by_name.character_insignia
+					local widget = widgets.character_insignia
 					widget.visible = true
 					local cb = callback(self, "_cb_set_player_insignia", widget)
 
@@ -581,7 +624,13 @@ CosmeticsInspectView._start_preview_item = function(self)
 
 			Managers.url_loader:load_texture(url)
 
-			self._widgets_by_name.bundle_background.style.bundle.material_values.texture_map = texture_data.texture
+			local bundle_widget = widgets and widgets.bundle_background
+			local bundle_style = bundle_widget and bundle_widget.style and bundle_widget.style.bundle
+			local material_values = bundle_style and bundle_style.material_values
+
+			if material_values then
+				material_values.texture_map = texture_data.texture
+			end
 		end
 
 		local title_item_data = {
@@ -595,29 +644,41 @@ CosmeticsInspectView._start_preview_item = function(self)
 end
 
 local function _stats_sort_iterator(stats, stats_sorting)
+	if not stats then
+		return function() end
+	end
+
 	local sort_table = stats_sorting or table.keys(stats)
 	local ii = 0
+	local sort_count = sort_table and #sort_table or 0
 
 	return function()
-		ii = ii + 1
+		while ii < sort_count do
+			ii = ii + 1
 
-		return sort_table[ii], stats[sort_table[ii]]
+			local stat_name = sort_table[ii]
+			local stat_settings = stats and stats[stat_name]
+
+			if stat_settings then
+				return stat_name, stat_settings
+			end
+		end
 	end
 end
 
 PenanceOverviewView._get_achievement_bar_progress = function(self, achievement_definition)
 	local player = self:_player()
-	local achievement_type_name = achievement_definition.type
-	local achievement_type = AchievementTypes[achievement_type_name]
+	local achievement_type_name = achievement_definition and achievement_definition.type
+	local achievement_type = achievement_type_name and AchievementTypes[achievement_type_name]
 
-	if achievement_type and achievement_type.get_progress ~= nil then
+	if achievement_type and achievement_type.get_progress then
 		local progress, goal = achievement_type.get_progress(achievement_definition, player)
 
-		progress = math.min(progress, goal)
+		if type(progress) == "number" and type(goal) == "number" and goal > 0 then
+			progress = math.min(progress, goal)
 
-		local fraction = progress / goal
-
-		return fraction, progress, goal
+			return progress / goal, progress, goal
+		end
 	end
 
 	return 0, 0, 0
@@ -633,35 +694,15 @@ PenanceOverviewView._add_progress_bar_to_grid_layout = function(
 )
 	local blueprint_name = blueprint_names.progress_bar
 	local bar_progress, progress, goal = self:_get_achievement_bar_progress(achievement_definition)
-	local value_text = is_complete
-			and Text.apply_color_to_text(tostring(progress), Color.ui_achievement_icon_completed(255, true))
-		or tostring(progress)
-	local target_text = is_complete
-			and Text.apply_color_to_text(tostring(goal), Color.ui_achievement_icon_completed(255, true))
-		or tostring(goal)
-
-	-- updated to always show the current stat
-	local achtype = AchievementTypes[achievement_definition.type]
-	local player = self:_player()
-	local value = ""
-	if achtype and achtype.get_progress ~= nil then
-		progress, goal = achtype.get_progress(achievement_definition, player)
-
-		value = progress .. "/" .. goal
-		value_text = progress
-		target_text = goal
-	end
+	local blueprint = blueprints[blueprint_name]
 
 	layout[#layout + 1] = {
-		progress = nil,
-		text = nil,
-		widget_type = nil,
 		widget_type = blueprint_name,
-		text = string.format("%s/%s", value_text, target_text),
+		text = string.format("%s/%s", tostring(progress), tostring(goal)),
 		progress = bar_progress,
 	}
 
-	return blueprints[blueprint_name].size[2]
+	return blueprint and blueprint.size and blueprint.size[2] or 0
 end
 
 -- Override default card layout
@@ -669,14 +710,20 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 	local player = self:_player()
 	local achievement = AchievementUIHelper.achievement_definition_by_id(achievement_id)
 	local achievement_definition = Managers.achievements:achievement_definition(achievement_id)
+
+	if not achievement or not achievement_definition then
+		return {}
+	end
+
 	local can_claim = not is_tooltip and self:_can_claim_achievement_by_id(achievement_id)
 	local is_complete = not can_claim and Managers.achievements:achievement_completed(player, achievement_id)
 	if not is_complete and not can_claim then
-		local achievement_def = Managers.achievements:achievement_definition(achievement_id)
-		local achtype = AchievementTypes[achievement_def.type]
+		local achtype = AchievementTypes[achievement_definition.type]
+
 		if achtype and achtype.get_progress then
-			local progress, goal = achtype.get_progress(achievement_def, player)
-			is_complete = progress >= goal
+			local progress, goal = achtype.get_progress(achievement_definition, player)
+
+			is_complete = progress and goal and progress >= goal or false
 		end
 	end
 	local is_favorite = AchievementUIHelper.is_favorite_achievement(achievement_id)
@@ -732,16 +779,13 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 	}
 	height_used = height_used + blueprints[layout_blueprint_names.tracked].size[2]
 
-	-- add completion date!
-	local _, completion_time = Managers.achievements:achievement_completed(player, achievement_definition.id)
+	local _, completion_time = Managers.achievements:achievement_completed(player, achievement_id)
 	local timestamp
-	if completion_time and completion_time ~= 0 then
-		local pattern = "(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)"
 
-		-- if completion_time is not a number (needs to be a string to match pattern)
-		if type(completion_time) ~= "number" then
-			local year, month, day, hour, minute, second = completion_time:match(pattern)
+	if type(completion_time) == "string" then
+		local year, month, day, hour, minute, second = completion_time:match("(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
 
+		if year then
 			timestamp = os.time({
 				year = year,
 				month = month,
@@ -918,10 +962,12 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 		end
 
 		local player_id = player.remote and player.stat_id or player:local_player_id()
+		local stats_manager = Managers.stats
 
 		for stat_name, stat_settings in _stats_sort_iterator(stats, stats_sorting) do
-			local target = stat_settings.target
-			local value = math.min(Managers.stats:read_user_stat(player_id, stat_name), target)
+			local target = stat_settings.target or 0
+			local stat_value = stats_manager and stats_manager:read_user_stat(player_id, stat_name) or 0
+			local value = math.min(stat_value, target)
 			local value_text = value > 0
 					and TextUtilities.apply_color_to_text(
 						tostring(value),
@@ -935,7 +981,9 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 					)
 				or tostring(target)
 			local progress_text = value_text .. "/" .. target_text
-			local loc_stat_name = string.format("• %s", Localize(StatDefinitions[stat_name].stat_name or "unknown"))
+			local stat_definition = StatDefinitions[stat_name]
+			local loc_stat_name =
+				string.format("• %s", Localize((stat_definition and stat_definition.stat_name) or "unknown"))
 
 			stats_layouts[#stats_layouts + 1] = {
 				widget_type = layout_blueprint_names.stat,
@@ -1017,7 +1065,7 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 	local achievement_type_name = achievement_definition.type
 
 	if achievement_type_name == "meta" and not can_claim then
-		local sub_achievements = achievement_definition.achievements
+		local sub_achievements = achievement_definition.achievements or {}
 		local num_sub_achievements = table.size(sub_achievements)
 		local num_entries = 0
 		local max_entries = is_tooltip and 999 or 5
@@ -1025,10 +1073,11 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 		local blueprint_name = is_tooltip and "penance_icon_and_name" or "penance_icon_small"
 
 		for sub_achievement_id, _ in pairs(sub_achievements) do
-			if num_entries < max_entries then
+			local sub_achievement = AchievementUIHelper.achievement_definition_by_id(sub_achievement_id)
+
+			if sub_achievement and num_entries < max_entries then
 				num_entries = num_entries + 1
 
-				local sub_achievement = AchievementUIHelper.achievement_definition_by_id(sub_achievement_id)
 				local sub_achievement_is_complete =
 					Managers.achievements:achievement_completed(player, sub_achievement_id)
 
@@ -1036,7 +1085,7 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 					local sub_type = AchievementTypes[sub_achievement.type]
 					if sub_type and sub_type.get_progress then
 						local sub_progress, sub_goal = sub_type.get_progress(sub_achievement, player)
-						sub_achievement_is_complete = sub_progress >= sub_goal
+						sub_achievement_is_complete = sub_progress and sub_goal and sub_progress >= sub_goal or false
 					end
 				end
 
@@ -1045,6 +1094,7 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 				local sub_achievement_description = AchievementUIHelper.localized_description(sub_achievement)
 
 				local sub_achievement_definition = Managers.achievements:achievement_definition(sub_achievement_id)
+					or sub_achievement
 
 				local value = "n/a"
 
@@ -1052,12 +1102,13 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 				local goal = 1
 				local type = AchievementTypes[sub_achievement_definition.type]
 
-				if type and type.get_progress ~= nil then
+				if type and type.get_progress then
 					progress, goal = type.get_progress(sub_achievement_definition, player)
-					value = progress .. "/" .. goal
 
-					if sub_achievement_is_complete then
-						if progress < goal then
+					if progress and goal then
+						value = progress .. "/" .. goal
+
+						if sub_achievement_is_complete and progress < goal then
 							value = goal .. "/" .. goal
 						end
 					end
@@ -1078,11 +1129,12 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 				local sub_blueprint_name = is_tooltip and "sub_penance_icon_and_name" or "penance_icon_small"
 				if sub_sub_achievements then
 					for sub_sub_achievement_id, _ in pairs(sub_sub_achievements) do
-						if num_entries < max_entries then
+						local sub_sub_achievement =
+							AchievementUIHelper.achievement_definition_by_id(sub_sub_achievement_id)
+
+						if sub_sub_achievement and num_entries < max_entries then
 							num_entries = num_entries + 1
 
-							local sub_sub_achievement =
-								AchievementUIHelper.achievement_definition_by_id(sub_sub_achievement_id)
 							local sub_sub_achievement_is_complete =
 								Managers.achievements:achievement_completed(player, sub_sub_achievement_id)
 
@@ -1091,7 +1143,10 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 								if sub_sub_type and sub_sub_type.get_progress then
 									local sub_sub_progress, sub_sub_goal =
 										sub_sub_type.get_progress(sub_sub_achievement, player)
-									sub_sub_achievement_is_complete = sub_sub_progress >= sub_sub_goal
+									sub_sub_achievement_is_complete = sub_sub_progress
+											and sub_sub_goal
+											and sub_sub_progress >= sub_sub_goal
+										or false
 								end
 							end
 
@@ -1100,8 +1155,9 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 								AchievementUIHelper.get_achievement_family_order(sub_sub_achievement)
 							local sub_sub_achievement_description =
 								AchievementUIHelper.localized_description(sub_sub_achievement)
-							local sub_sub_achievement_definition =
-								Managers.achievements:achievement_definition(sub_sub_achievement_id)
+							local sub_sub_achievement_definition = Managers.achievements:achievement_definition(
+								sub_sub_achievement_id
+							) or sub_sub_achievement
 
 							local value = "n/a"
 
@@ -1109,13 +1165,13 @@ PenanceOverviewView._get_achievement_card_layout = function(self, achievement_id
 							local goal = 1
 							local type = AchievementTypes[sub_sub_achievement_definition.type]
 
-							if type and type.get_progress ~= nil then
+							if type and type.get_progress then
 								progress, goal = type.get_progress(sub_sub_achievement_definition, player)
 
-								value = progress .. "/" .. goal
+								if progress and goal then
+									value = progress .. "/" .. goal
 
-								if sub_sub_achievement_is_complete then
-									if progress < goal then
+									if sub_sub_achievement_is_complete and progress < goal then
 										value = goal .. "/" .. goal
 									end
 								end
@@ -1301,17 +1357,19 @@ local function _parse_completion_time_to_epoch(completion_time)
 		return tonumber(completion_time) or 0
 	end
 
-	-- Try ISO8601-ish "YYYY-MM-DDTHH:MM:SS" -> os.time table
-	local y, m, d, hh, mm, ss = completion_time:match("(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	if y then
-		return os.time({
-			year = tonumber(y),
-			month = tonumber(m),
-			day = tonumber(d),
-			hour = tonumber(hh),
-			min = tonumber(mm),
-			sec = tonumber(ss),
-		}) or 0
+	if type(completion_time) == "string" then
+		local y, m, d, hh, mm, ss = completion_time:match("(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
+
+		if y then
+			return os.time({
+				year = tonumber(y),
+				month = tonumber(m),
+				day = tonumber(d),
+				hour = tonumber(hh),
+				min = tonumber(mm),
+				sec = tonumber(ss),
+			}) or 0
+		end
 	end
 
 	return 0
@@ -1329,8 +1387,11 @@ PenanceOverviewView._add_category_to_penance_grid_layout = function(self, layout
 		return
 	end
 
-	local achievements = self._achievements_by_category[category_id]
-	local filter = self._penance_grid_filters and self._penance_grid_filters[self._current_filter_index].filter
+	local categories = self._achievements_by_category
+	local achievements = categories and categories[category_id]
+	local filters = self._penance_grid_filters
+	local active_filter = filters and filters[self._current_filter_index]
+	local filter = active_filter and active_filter.filter
 
 	achievements = achievements
 		and (filter and table.filter_array(achievements, filter) or table.shallow_copy_array(achievements))
@@ -1367,8 +1428,8 @@ PenanceOverviewView._add_category_to_penance_grid_layout = function(self, layout
 		local player = self:_player()
 		-- sort by completion timestamp (desc), tie-breaker favorites then index
 		table.sort(achievements, function(a_id, b_id)
-			local a_completed, a_time = Managers.achievements:achievement_completed(player, a_id)
-			local b_completed, b_time = Managers.achievements:achievement_completed(player, b_id)
+			local _, a_time = Managers.achievements:achievement_completed(player, a_id)
+			local _, b_time = Managers.achievements:achievement_completed(player, b_id)
 
 			local a_ts = _parse_completion_time_to_epoch(a_time)
 			local b_ts = _parse_completion_time_to_epoch(b_time)
@@ -1387,7 +1448,11 @@ PenanceOverviewView._add_category_to_penance_grid_layout = function(self, layout
 			local a_def = Managers.achievements:achievement_definition(a_id)
 			local b_def = Managers.achievements:achievement_definition(b_id)
 
-			return (a_def and b_def) and (a_def.index < b_def.index) or false
+			if a_def and b_def and a_def.index and b_def.index then
+				return a_def.index < b_def.index
+			end
+
+			return false
 		end)
 	elseif sort_mode == "recently_completed" then
 		local player = self:_player()
@@ -1420,7 +1485,11 @@ PenanceOverviewView._add_category_to_penance_grid_layout = function(self, layout
 			local a_def = Managers.achievements:achievement_definition(a_id)
 			local b_def = Managers.achievements:achievement_definition(b_id)
 
-			return (a_def and b_def) and (a_def.index < b_def.index) or false
+			if a_def and b_def and a_def.index and b_def.index then
+				return a_def.index < b_def.index
+			end
+
+			return false
 		end)
 	else
 		if comparator then
@@ -1496,8 +1565,9 @@ PenanceOverviewView._should_show_view_operative = function(self)
 		display = true
 	end
 
-	-- If hovered over reward track then display too.
-	if self._wintrack_element and self._wintrack_element:currently_hovered_item() then
+	local hovered_item = self._wintrack_element and self._wintrack_element:currently_hovered_item()
+
+	if hovered_item then
 		display = true
 	end
 
@@ -1506,6 +1576,11 @@ end
 
 PenanceOverviewView._cb_view_on_operative = function(self)
 	local index, entry, achievement_id = self:_get_target()
+	local ui_manager = Managers.ui
+
+	if not ui_manager then
+		return
+	end
 
 	local achievement_definition = Managers.achievements:achievement_definition(achievement_id)
 	local reward_item, item_group
@@ -1513,8 +1588,10 @@ PenanceOverviewView._cb_view_on_operative = function(self)
 		reward_item, item_group = AchievementUIHelper.get_reward_item(achievement_definition)
 	end
 
-	if self._wintrack_element and self._wintrack_element:currently_hovered_item() then
-		reward_item = self._wintrack_element:currently_hovered_item()
+	local hovered_item = self._wintrack_element and self._wintrack_element:currently_hovered_item()
+
+	if hovered_item then
+		reward_item = hovered_item
 	end
 
 	local view_name = "cosmetics_inspect_view"
@@ -1532,16 +1609,29 @@ PenanceOverviewView._cb_view_on_operative = function(self)
 		end
 
 		local player = self:_player()
-		local player_profile = player:profile()
+		local player_profile = player and player:profile()
+
+		if not player_profile then
+			return
+		end
+
 		local include_skin_item_texts = true
 		local item = item_type == "WEAPON_SKIN"
 				and ItemUtils.weapon_skin_preview_item(previewed_item, include_skin_item_texts)
 			or previewed_item
+
+		if not item then
+			return
+		end
+
 		local is_item_supported_on_played_character = false
-		local item_archetypes = item.archetypes
+		local item_archetypes = item and item.archetypes
+		local player_archetype = player_profile.archetype
 
 		if item_archetypes and not table.is_empty(item_archetypes) then
-			is_item_supported_on_played_character = table.array_contains(item_archetypes, player_profile.archetype.name)
+			is_item_supported_on_played_character = player_archetype
+					and table.array_contains(item_archetypes, player_archetype.name)
+				or false
 		else
 			is_item_supported_on_played_character = true
 		end
@@ -1557,32 +1647,40 @@ PenanceOverviewView._cb_view_on_operative = function(self)
 		}
 
 		if item_type == "WEAPON_SKIN" then
-			local slots = item.slots
-			local slot_name = slots[1]
+			local slots = item and item.slots
+			local slot_name = slots and slots[1]
+			local archetype = profile and profile.archetype
+			local loadout = profile and profile.loadout
 
-			profile.loadout[slot_name] = item
-
-			local archetype = profile.archetype
-			local breed_name = archetype.breed
-			local state_machine = archetype.inventory_state_machine
-			local animation_event = item.inventory_animation_event or "inventory_idle_default"
+			if slot_name and loadout then
+				loadout[slot_name] = item
+			end
 
 			context.disable_zoom = true
-			context.state_machine = state_machine
-			context.animation_event = animation_event
 			context.wield_slot = slot_name
 			context.preview_item = reward_item
+
+			if archetype then
+				context.state_machine = archetype.inventory_state_machine
+				context.animation_event = item.inventory_animation_event or "inventory_idle_default"
+			end
 		end
 	end
 
-	local local_player_id = 1
-	local player = Managers.player:local_player(local_player_id)
-	local character_id = player:character_id()
-	Managers.data_service.gear:fetch_inventory(character_id):next(function(items)
-		if self._destroyed then
-			return
-		end
+	local player = Managers.player and Managers.player:local_player(1)
 
+	if not player then
+		return
+	end
+
+	local gear_service = Managers.data_service and Managers.data_service.gear
+
+	if not gear_service then
+		return
+	end
+
+	local character_id = player:character_id()
+	gear_service:fetch_inventory(character_id):next(function(items)
 		if self._destroyed then
 			return
 		end
@@ -1590,39 +1688,38 @@ PenanceOverviewView._cb_view_on_operative = function(self)
 		self._inventory_items = items
 
 		local selected_item
-		for _, item in pairs(items) do
-			if item.__master_item.item_type == "WEAPON_MELEE" then
-				selected_item = item
-				break
-			end
-		end
-		if not Managers.ui:view_active("inventory_weapon_cosmetics_view") then
-			self._customize_view_opened = true
-			self._previewed_item = selected_item
-			self._preview_player = Managers.player:local_player(1)
 
-			-- fix for self._parent crash on inspecting from the penance view
-			if not self._parent then
-				self._parent = {}
-				self._parent.world_spawner = function()
-					return nil
+		if items then
+			for _, item in pairs(items) do
+				if item and item.__master_item and item.__master_item.item_type == "WEAPON_MELEE" then
+					selected_item = item
+					break
 				end
 			end
+		end
+		if not ui_manager:view_active("inventory_weapon_cosmetics_view") then
+			self._customize_view_opened = true
+			self._previewed_item = selected_item
+			self._preview_player = player
 
-			Managers.ui:open_view("inventory_weapon_cosmetics_view", nil, nil, nil, nil, {
-				new_items_gear_ids = nil,
-				parent = nil,
-				player = nil,
-				preview_item = nil,
+			if not self._parent then
+				self._parent = {
+					world_spawner = function()
+						return nil
+					end,
+				}
+			end
+
+			ui_manager:open_view("inventory_weapon_cosmetics_view", nil, nil, nil, nil, {
 				player = self._preview_player,
 				preview_item = self._previewed_item,
 				parent = self._parent,
-				new_items_gear_ids = self._parent and self._parent._new_items_gear_ids,
+				new_items_gear_ids = self._parent._new_items_gear_ids,
 			})
 		end
 
-		if context and not Managers.ui:view_active(view_name) then
-			Managers.ui:open_view(view_name, nil, nil, nil, nil, context)
+		if context and not ui_manager:view_active(view_name) then
+			ui_manager:open_view(view_name, nil, nil, nil, nil, context)
 			self._inpect_view_opened = view_name
 		end
 	end)
@@ -2250,9 +2347,11 @@ local add_blueprints = function(blueprints)
 		content.element = element
 
 		local texture = element.texture
+		local texture_style = style.texture
+		local material_values = texture_style and texture_style.material_values
 
-		if texture then
-			style.texture.material_values.icon = texture
+		if texture and material_values then
+			material_values.icon = texture
 		end
 
 		local family_index = element.family_index
@@ -2260,8 +2359,8 @@ local add_blueprints = function(blueprints)
 		if family_index then
 			local number_texture = PenanceOverviewViewSettings.roman_numeral_texture_array[family_index]
 
-			if texture and number_texture then
-				style.texture.material_values.icon_number = number_texture
+			if material_values and number_texture then
+				material_values.icon_number = number_texture
 			end
 		end
 
@@ -2285,12 +2384,21 @@ local add_blueprints = function(blueprints)
 
 		if reward_icon then
 			local reward_icon_style = style.reward_icon
-			local material_values = reward_icon_style.material_values
+			local material_values = reward_icon_style and reward_icon_style.material_values
 
-			material_values.texture_map = reward_icon
+			if material_values then
+				material_values.texture_map = reward_icon
+			end
 		else
-			style.reward_emblem.offset[2] = 0
-			style.reward_score.offset[2] = 0
+			local reward_emblem_style = style.reward_emblem
+			local reward_score_style = style.reward_score
+
+			if reward_emblem_style then
+				reward_emblem_style.offset[2] = 0
+			end
+			if reward_score_style then
+				reward_score_style.offset[2] = 0
+			end
 		end
 
 		local title_text = element.title or "n/a"
@@ -2313,30 +2421,6 @@ local add_blueprints = function(blueprints)
 			content.title = title_text_croped
 		end
 
-		local player = Managers.player:local_player(1)
-		local _, completion_time = Managers.achievements:achievement_completed(player, element.achievement_id)
-		local timestamp
-		if completion_time and completion_time ~= 0 then
-			local pattern = "(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)"
-
-			-- if completion_time is not a number (needs to be a string to match pattern)
-			if type(completion_time) ~= "number" then
-				local year, month, day, hour, minute, second = completion_time:match(pattern)
-
-				timestamp = os.time({
-					year = year,
-					month = month,
-					day = day,
-					hour = hour,
-					min = minute,
-					sec = second,
-				})
-			end
-		end
-		local date
-		if timestamp then
-			date = os.date("%c", timestamp)
-		end
 		local description_text
 		if not can_claim and completed then
 			local base_desc = element.description or ""
@@ -2344,9 +2428,6 @@ local add_blueprints = function(blueprints)
 				Localize("loc_notification_desc_achievement_completed"),
 				Color.terminal_text_key_value(255, true)
 			)
-			if date then
-				--completion_line = completion_line .. "\nCompleted on: " .. date
-			end
 			if base_desc ~= "" then
 				description_text = completion_line .. "\n" .. base_desc
 			else
@@ -2379,25 +2460,38 @@ local add_blueprints = function(blueprints)
 		content.reward_score = element.achievement_score and "+" .. element.achievement_score or ""
 
 		if bar_progress then
-			style.description.offset[2] = style.description.offset[2] + 25
+			local description_style = style.description
+
+			if description_style and description_style.offset then
+				description_style.offset[2] = description_style.offset[2] + 25
+			end
 		end
 
-		content.hotspot.pressed_callback = callback(parent, callback_name, widget, element)
-		content.hotspot.right_pressed_callback = callback(parent, secondary_callback_name, widget, element)
+		if content.hotspot then
+			content.hotspot.pressed_callback = callback(parent, callback_name, widget, element)
+			content.hotspot.right_pressed_callback = callback(parent, secondary_callback_name, widget, element)
+		end
 
 		if bar_progress then
-			style.bar.size[1] = style.bar.default_size[1] * bar_progress
+			local bar_style = style.bar
+
+			if bar_style and bar_style.size and bar_style.default_size then
+				bar_style.size[1] = bar_style.default_size[1] * bar_progress
+			end
 		end
 
 		local texture_color = element.color
 
 		if texture_color then
-			local color = style.texture.color
+			local texture_style = style.texture
+			local color = texture_style and texture_style.color
 
-			color[1] = texture_color[1]
-			color[2] = texture_color[2]
-			color[3] = texture_color[3]
-			color[4] = texture_color[4]
+			if color then
+				color[1] = texture_color[1]
+				color[2] = texture_color[2]
+				color[3] = texture_color[3]
+				color[4] = texture_color[4]
+			end
 		end
 	end
 	local tooltip_grid_size = PenanceOverviewViewSettings.tooltip_grid_size
@@ -2460,7 +2554,7 @@ end)
 
 if not cvi then
 	CosmeticsInspectView._setup_input_legend = function(self)
-		local context = self._context
+		local context = self._context or {}
 		local use_store_appearance = context.use_store_appearance
 
 		self._input_legend_element = self:_add_element(ViewElementInputLegend, "input_legend", 50)
@@ -2581,7 +2675,8 @@ mod.on_all_mods_loaded = function()
 						if unit_data.position then
 							local default_position = vector3_unbox(unit_data.position)
 							-- Get difference to link unit position
-							local weapon_spawner = self.cosmetics_view._weapon_preview._ui_weapon_spawner
+							local weapon_preview = self.cosmetics_view._weapon_preview
+							local weapon_spawner = weapon_preview and weapon_preview._ui_weapon_spawner
 							if
 								weapon_spawner
 								and weapon_spawner._link_unit_position
@@ -2625,6 +2720,11 @@ PenanceOverviewView._get_penance_layout_entry_by_achievement_id = function(self,
 	local player = self:_player()
 	local achievement = AchievementUIHelper.achievement_definition_by_id(achievement_id)
 	local achievement_definition = Managers.achievements:achievement_definition(achievement_id)
+
+	if not achievement or not achievement_definition then
+		return {}
+	end
+
 	local achievement_family_order = AchievementUIHelper.get_achievement_family_order(achievement_definition)
 	local is_currently_favorited = self:is_favorite_achievement(achievement_id)
 	local can_claim = self:_can_claim_achievement_by_id(achievement_id)
@@ -2632,9 +2732,10 @@ PenanceOverviewView._get_penance_layout_entry_by_achievement_id = function(self,
 
 	if not is_complete and not can_claim then
 		local achtype = AchievementTypes[achievement_definition.type]
+
 		if achtype and achtype.get_progress then
 			local progress, goal = achtype.get_progress(achievement_definition, player)
-			is_complete = progress >= goal
+			is_complete = progress and goal and progress >= goal or false
 		end
 	end
 

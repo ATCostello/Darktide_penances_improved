@@ -109,7 +109,6 @@ mod.localisation = {
 			.. "{#color("
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
-			.. "{#color("
 			.. "{#reset()}",
 		ru = "Penance View Improved - Улучшает экран Искуплений, добавляя «Недавно выполненные» Искупления, более подробную информацию о каждом Искуплении и других Искуплениях, нужных для их выполнения, а также возможность просматривать награды ваших оперативников и многое другое!",
 		["zh-cn"] = "增加「最近完成」的苦修页面；更多苦修和子级苦修细节；在你的特工身上预览奖励物品；以及更多功能！",
@@ -172,9 +171,14 @@ mod.localisation = {
 	},
 }
 
-for _, action in ipairs(mod._available_aliases) do
-	local alias_key = Managers.ui:get_input_alias_key(action, "View")
-	local input_text = InputUtils.input_text_for_current_input_device("View", alias_key)
+local ui_manager = Managers and Managers.ui
+local aliases = mod._available_aliases or {}
+
+for i = 1, #aliases do
+	local action = aliases[i]
+	local alias_key = ui_manager and ui_manager:get_input_alias_key(action, "View")
+	local input_text = alias_key and InputUtils.input_text_for_current_input_device("View", alias_key) or action
+
 	mod.localisation[action] = { en = input_text }
 end
 
