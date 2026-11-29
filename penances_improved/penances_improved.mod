@@ -8,5 +8,7 @@ return {
 			mod_localization = "penances_improved/scripts/mods/penances_improved/penances_improved_localization",
 		})
 	end,
-	packages = {},
+	packages = {
+		"packages/ui/views/penance_overview_view/penance_overview_view",
+	},
 }
