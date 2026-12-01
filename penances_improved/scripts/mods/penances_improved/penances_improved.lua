@@ -1,4 +1,8 @@
 local mod = get_mod("penances_improved")
+
+local hold_packages = mod:io_dofile("penances_improved/scripts/mods/penances_improved/utils/package_hold")
+hold_packages()
+
 local Blueprints = mod:io_dofile("penances_improved/scripts/mods/penances_improved/penances_improved_blueprints")
 
 local ScriptCamera = require("scripts/foundation/utilities/script_camera")
